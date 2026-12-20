@@ -1,0 +1,44 @@
+name: Trigger subscriptions process
+
+on:
+  schedule:
+    # every 10 minutes (temporary, for verifying schedule delivery on this repo)
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch Ewind2020/aggregator Process if stale
+        env:
+          TOK: ${{ secrets.DISPATCH_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, datetime
+          api = "https://api.github.com/repos/Ewind2020/aggregator"
+          hdr = {"Authorization": "Bearer " + os.environ["TOK"], "Accept": "application/vnd.github+json", "User-Agent": "aggregator-trigger"}
+          def get(path):
+              return json.load(urllib.request.urlopen(urllib.request.Request(api + path, headers=hdr), timeout=30))
+          runs = get("/actions/runs?per_page=1").get("workflow_runs", [])
+          now = datetime.datetime.now(datetime.timezone.utc)
+          should = True
+          if runs:
+              r = runs[0]
+              age = (now - datetime.datetime.strptime(r["created_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)).total_seconds()
+              if r["status"] in ("queued", "in_progress", "waiting", "pending", "requested"):
+                  print(f"skip: latest run #{r['run_number']} is {r['status']}"); should = False
+              elif age < 5400:
+                  print(f"skip: latest run #{r['run_number']} is only {int(age/60)} min old"); should = False
+              else:
+                  print(f"dispatch: latest run #{r['run_number']} is {int(age/60)} min old")
+          else:
+              print("dispatch: no previous runs")
+          if should:
+              req = urllib.request.Request(api + "/actions/workflows/process.yaml/dispatches", data=b'{"ref":"main"}', headers=hdr, method="POST")
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  print("dispatch HTTP", resp.status)
+          PY
