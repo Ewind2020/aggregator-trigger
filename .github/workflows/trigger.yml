@@ -2,8 +2,8 @@ name: Trigger subscriptions process
 
 on:
   schedule:
-    # every 10 minutes (temporary, for verifying schedule delivery on this repo)
-    - cron: "*/10 * * * *"
+    # watchdog: 30 minutes after the main repo slot (main: 7 */3 * * * UTC)
+    - cron: "37 */3 * * *"
   workflow_dispatch:
 
 permissions:
